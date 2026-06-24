@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Chess Piece Count</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --border: #2a3a5c;
+      --text: #e8e8e8;
+      --muted: #8899aa;
+      --white-piece: #f0f0f0;
+      --black-piece: #2c2c2c;
+      --accent: #4a9eff;
+      --positive: #4caf82;
+      --negative: #e05c5c;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      touch-action: manipulation;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: max(1rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 3rem max(0.75rem, env(safe-area-inset-left));
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body.board-active {
+      padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+    }
+
+    h1 {
+      margin: 0 0 0.25rem;
+      font-size: clamp(1.15rem, 4vw, 1.5rem);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      margin: 0 0 1rem;
+      color: var(--muted);
+      font-size: clamp(0.8rem, 3vw, 0.9rem);
+      text-align: center;
+      max-width: 32rem;
+      line-height: 1.4;
+    }
+
+    /* Upload zone */
+    #upload-zone {
+      width: 100%;
+      max-width: 36rem;
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 2.5rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: var(--surface);
+      touch-action: manipulation;
+      min-height: 44px;
+    }
+
+    #upload-zone:hover,
+    #upload-zone.dragover {
+      border-color: var(--accent);
+      background: #1c2a4a;
+    }
+
+    #upload-zone p { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.85rem; }
+    #upload-zone .icon { font-size: 2.5rem; opacity: 0.6; }
+    #file-input { display: none; }
+
+    /* Board area */
+    #board-section {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: min(100vw - 1.5rem, 640px);
+      flex: 1;
+    }
+
+    #board-section.visible { display: flex; }
+
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      border: 2px solid var(--border);
+      touch-action: none;
+      overscroll-behavior: contain;
+    }
+
+    #board-image {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #111;
+    }
+
+    #grid-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+    }
+
+    .square {
+      position: relative;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    @media (hover: hover) {
+      .square:hover {
+        background: rgba(74, 158, 255, 0.25);
+      }
+    }
+
+    .square.tapped {
+      background: rgba(74, 158, 255, 0.45);
+    }
+
+    .square.flash-clear {
+      background: rgba(224, 92, 92, 0.5);
+    }
+
+    .square .count {
+      font-size: clamp(0.7rem, 3.2vmin, 1.1rem);
+      font-weight: 700;
+      line-height: 1.1;
+      padding: 2px 4px;
+      border-radius: 4px;
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      text-align: center;
+    }
+
+    .square .count.untouched {
+      display: none;
+    }
+
+    .square .count .net {
+      line-height: 1;
+    }
+
+    .square .count .presses {
+      font-size: clamp(0.45rem, 2vmin, 0.65rem);
+      font-weight: 600;
+      opacity: 0.9;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .square .count.positive {
+      color: var(--positive);
+      background: rgba(76, 175, 130, 0.25);
+    }
+
+    .square .count.positive .presses {
+      color: #a8e6c8;
+    }
+
+    .square .count.negative {
+      color: var(--negative);
+      background: rgba(224, 92, 92, 0.25);
+    }
+
+    .square .count.negative .presses {
+      color: #f0a8a8;
+    }
+
+    .square .count.balanced {
+      color: #e8c84a;
+      background: rgba(232, 200, 74, 0.2);
+    }
+
+    .square .count.balanced .presses {
+      color: #d4b84a;
+    }
+
+    /* Controls */
+    .toolbar {
+      margin-top: 0.75rem;
+      display: flex;
+      gap: 0.5rem;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .controls {
+      margin-top: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .color-picker {
+      display: flex;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      width: 100%;
+      max-width: 24rem;
+    }
+
+    .color-picker button {
+      flex: 1;
+      min-height: 48px;
+      padding: 0.75rem 1rem;
+      border: none;
+      font-size: clamp(0.9rem, 3.5vw, 0.95rem);
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      touch-action: manipulation;
+    }
+
+    .color-picker button .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+    }
+
+    #btn-white {
+      background: #3a3a4a;
+      color: var(--text);
+    }
+
+    #btn-white .dot { background: var(--white-piece); }
+
+    #btn-black {
+      background: #3a3a4a;
+      color: var(--text);
+    }
+
+    #btn-black .dot { background: var(--black-piece); }
+
+    .color-picker button.active#btn-white {
+      background: #e8e8e8;
+      color: #1a1a2e;
+    }
+
+    .color-picker button.active#btn-black {
+      background: #2c2c2c;
+      color: #e8e8e8;
+      outline: 2px solid var(--accent);
+    }
+
+    .color-picker button:not(.active):hover {
+      opacity: 0.85;
+    }
+
+    .secondary-btn {
+      min-height: 44px;
+      padding: 0.6rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+      touch-action: manipulation;
+      flex: 1;
+      max-width: 10rem;
+    }
+
+    @media (hover: hover) {
+      .secondary-btn:hover {
+        border-color: var(--accent);
+        color: var(--text);
+      }
+    }
+
+    .secondary-btn:active {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .hint {
+      margin-top: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+      padding: 0 0.5rem;
+    }
+
+    .hint kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.75rem;
+    }
+
+    .hint .desktop-only { display: inline; }
+    .hint .mobile-only { display: none; }
+
+    @media (max-width: 640px) {
+      body.board-active .controls {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        margin: 0;
+        padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+        background: var(--bg);
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
+        z-index: 100;
+      }
+
+      body.board-active .toolbar {
+        margin-top: 0.5rem;
+      }
+
+      body.board-active .hint {
+        margin-top: 0.5rem;
+        margin-bottom: 0.25rem;
+        font-size: 0.75rem;
+      }
+
+      body.board-active h1,
+      body.board-active .subtitle {
+        display: none;
+      }
+
+      .color-picker {
+        max-width: none;
+      }
+
+      .hint .desktop-only { display: none; }
+      .hint .mobile-only { display: inline; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Chess Piece Count</h1>
+  <p class="subtitle">Upload a chess board screenshot, then click squares to count pieces by color.</p>
+
+  <div id="upload-zone">
+    <div class="icon">♟</div>
+    <strong>Drop screenshot here or click to upload</strong>
+    <p>PNG, JPG, or WebP</p>
+    <input type="file" id="file-input" accept="image/*">
+  </div>
+
+  <div id="board-section">
+    <div class="board-wrapper">
+      <img id="board-image" alt="Chess board">
+      <div id="grid-overlay"></div>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="secondary-btn" id="btn-reset">Reset</button>
+      <button type="button" class="secondary-btn" id="btn-new-image">New image</button>
+    </div>
+
+    <div class="controls">
+      <div class="color-picker">
+        <button type="button" id="btn-white" class="active">
+          <span class="dot"></span> <span class="btn-label">White</span>
+        </button>
+        <button type="button" id="btn-black">
+          <span class="dot"></span> <span class="btn-label">Black</span>
+        </button>
+      </div>
+    </div>
+
+    <p class="hint">
+      First color selected adds +1, the other adds −1. Each square shows net on top and press counts below.
+      <span class="desktop-only">Right-click a square to clear it. <kbd>W</kbd> / <kbd>B</kbd> to switch color.</span>
+      <span class="mobile-only">Long-press a square to clear it.</span>
+    </p>
+  </div>
+
+  <script>
+    const plusPresses = Array(64).fill(0);
+    const minusPresses = Array(64).fill(0);
+    let selectedColor = 'white';
+    let plusColor = null;
+    let minusColor = null;
+
+    const uploadZone = document.getElementById('upload-zone');
+    const fileInput = document.getElementById('file-input');
+    const boardSection = document.getElementById('board-section');
+    const boardImage = document.getElementById('board-image');
+    const gridOverlay = document.getElementById('grid-overlay');
+    const btnWhite = document.getElementById('btn-white');
+    const btnBlack = document.getElementById('btn-black');
+    const labelWhite = btnWhite.querySelector('.btn-label');
+    const labelBlack = btnBlack.querySelector('.btn-label');
+    const btnReset = document.getElementById('btn-reset');
+    const btnNewImage = document.getElementById('btn-new-image');
+
+    const LONG_PRESS_MS = 500;
+
+    function clearSquare(index) {
+      plusPresses[index] = 0;
+      minusPresses[index] = 0;
+      updateSquare(index);
+    }
+
+    function bindSquare(square, index) {
+      let pressTimer = null;
+      let longPressHandled = false;
+
+      const clearPress = () => {
+        if (pressTimer !== null) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      };
+
+      const flashTap = () => {
+        square.classList.add('tapped');
+        setTimeout(() => square.classList.remove('tapped'), 120);
+      };
+
+      square.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        longPressHandled = false;
+        clearPress();
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          longPressHandled = true;
+          clearSquare(index);
+          square.classList.add('flash-clear');
+          setTimeout(() => square.classList.remove('flash-clear'), 200);
+          if (navigator.vibrate) navigator.vibrate(40);
+        }, LONG_PRESS_MS);
+      });
+
+      square.addEventListener('pointerup', clearPress);
+      square.addEventListener('pointerleave', clearPress);
+      square.addEventListener('pointercancel', clearPress);
+
+      square.addEventListener('click', (e) => {
+        if (longPressHandled) {
+          e.preventDefault();
+          longPressHandled = false;
+          return;
+        }
+        flashTap();
+        onSquareClick(index);
+      });
+
+      square.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        clearSquare(index);
+      });
+    }
+
+    function buildGrid() {
+      gridOverlay.innerHTML = '';
+      for (let i = 0; i < 64; i++) {
+        const square = document.createElement('div');
+        square.className = 'square';
+        square.dataset.index = i;
+
+        const label = document.createElement('span');
+        label.className = 'count untouched';
+        square.appendChild(label);
+
+        bindSquare(square, i);
+        gridOverlay.appendChild(square);
+      }
+    }
+
+    function updateSquare(index) {
+      const square = gridOverlay.children[index];
+      const label = square.querySelector('.count');
+      const plus = plusPresses[index];
+      const minus = minusPresses[index];
+      const touched = plus + minus > 0;
+      const net = plus - minus;
+
+      if (!touched) {
+        label.className = 'count untouched';
+        label.textContent = '';
+        return;
+      }
+
+      const stateClass = net > 0 ? 'positive' : net < 0 ? 'negative' : 'balanced';
+      const netText = net > 0 ? `+${net}` : String(net);
+      label.className = 'count ' + stateClass;
+      label.innerHTML = `<span class="net">${netText}</span><span class="presses">+${plus} −${minus}</span>`;
+    }
+
+    function colorLabel(color) {
+      const name = color === 'white' ? 'White' : 'Black';
+      if (color === plusColor) return `${name} (+1)`;
+      if (color === minusColor) return `${name} (−1)`;
+      return name;
+    }
+
+    function assignColorRole(color) {
+      if (plusColor === null) {
+        plusColor = color;
+      } else if (minusColor === null && color !== plusColor) {
+        minusColor = color;
+      }
+    }
+
+    function updateColorUI() {
+      labelWhite.textContent = colorLabel('white');
+      labelBlack.textContent = colorLabel('black');
+      btnWhite.classList.toggle('active', selectedColor === 'white');
+      btnBlack.classList.toggle('active', selectedColor === 'black');
+    }
+
+    function onSquareClick(index) {
+      assignColorRole(selectedColor);
+      updateColorUI();
+      if (selectedColor === plusColor) {
+        plusPresses[index]++;
+      } else {
+        minusPresses[index]++;
+      }
+      updateSquare(index);
+    }
+
+    function setColor(color) {
+      assignColorRole(color);
+      selectedColor = color;
+      updateColorUI();
+    }
+
+    function resetColorRoles() {
+      plusColor = null;
+      minusColor = null;
+      selectedColor = 'white';
+      updateColorUI();
+    }
+
+    function setBoardActive(active) {
+      document.body.classList.toggle('board-active', active);
+    }
+
+    function showBoard(dataUrl) {
+      boardImage.src = dataUrl;
+      plusPresses.fill(0);
+      minusPresses.fill(0);
+      resetColorRoles();
+      buildGrid();
+      uploadZone.style.display = 'none';
+      boardSection.classList.add('visible');
+      setBoardActive(true);
+    }
+
+    function resetCounts() {
+      plusPresses.fill(0);
+      minusPresses.fill(0);
+      resetColorRoles();
+      for (let i = 0; i < 64; i++) updateSquare(i);
+    }
+
+    function newImage() {
+      boardSection.classList.remove('visible');
+      uploadZone.style.display = '';
+      boardImage.src = '';
+      fileInput.value = '';
+      setBoardActive(false);
+    }
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (e) => showBoard(e.target.result);
+      reader.readAsDataURL(file);
+    }
+
+    uploadZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+
+    uploadZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadZone.classList.add('dragover');
+    });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    btnWhite.addEventListener('click', () => setColor('white'));
+    btnBlack.addEventListener('click', () => setColor('black'));
+    btnReset.addEventListener('click', resetCounts);
+    btnNewImage.addEventListener('click', newImage);
+
+    updateColorUI();
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'w' || e.key === 'W') setColor('white');
+      if (e.key === 'b' || e.key === 'B') setColor('black');
+    });
+  </script>
+</body>
+</html>
